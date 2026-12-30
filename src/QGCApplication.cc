@@ -16,7 +16,8 @@
  *
  */
 
-#define ECHOMAV_VERSION "24_v1.0.20"
+#define ECHOMAV_VERSION "24_v1.0.23"
+//#define ECHOMAV_VERSION "v1.0.22"
 
 #include <QFile>
 #include <QRegularExpression>

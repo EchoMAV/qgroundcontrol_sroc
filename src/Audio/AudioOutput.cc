@@ -145,6 +145,24 @@ QString AudioOutput::fixTextMessageForAudio(const QString& string) {
     if(result.contains("PITOT", Qt::CaseInsensitive)) {
         result.replace("PITOT", "pee toe", Qt::CaseInsensitive);
     }
+    if(result.contains("IMU", Qt::CaseInsensitive)) {
+        result.replace("IMU", "eye am you", Qt::CaseInsensitive);
+    }
+    if(result.contains("IMU1", Qt::CaseInsensitive)) {
+        result.replace("IMU1", "eye am you one", Qt::CaseInsensitive);
+    }
+    if(result.contains("IMU2", Qt::CaseInsensitive)) {
+        result.replace("IMU2", "eye am you two", Qt::CaseInsensitive);
+    }
+    if(result.contains("IMU3", Qt::CaseInsensitive)) {
+        result.replace("IMU3", "eye am you three", Qt::CaseInsensitive);
+    }
+    if(result.contains("GPS ", Qt::CaseInsensitive)) {
+        result.replace("GPS ", "gee pee s", Qt::CaseInsensitive);
+    }
+    if(result.contains("ALT ", Qt::CaseInsensitive)) {
+        result.replace("ALT ", "altitude", Qt::CaseInsensitive);
+    }
 
     // Convert negative numbers
     QRegularExpression re(QStringLiteral("(-)[0-9]*\\.?[0-9]"));
