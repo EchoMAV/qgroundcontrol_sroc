@@ -8,6 +8,8 @@
 #include "QGCApplication.h"
 #include "QGCCameraManager.h"
 #include "JoystickManager.h"
+#include <QByteArray>
+#include <QDebug>
 
 QGC_LOGGING_CATEGORY(CameraManagerLog, "CameraManagerLog")
 
@@ -340,14 +342,126 @@ QGCCameraManager::_handleParamValue(const mavlink_message_t& message)
 
 //-----------------------------------------------------------------------------
 void
-QGCCameraManager::_handleVideoStreamInfo(const mavlink_message_t& message)
+QGCCameraManager::_handleVideoStreamInfo(
+    const mavlink_message_t& message)
 {
     QGCCameraControl* pCamera = _findCamera(message.compid);
-    if(pCamera) {
-        mavlink_video_stream_information_t streamInfo;
-        mavlink_msg_video_stream_information_decode(&message, &streamInfo);
-        pCamera->handleVideoInfo(&streamInfo);
+
+    if (!pCamera) {
+        return;
     }
+
+    mavlink_video_stream_information_t streamInfo;
+
+    mavlink_msg_video_stream_information_decode(
+        &message,
+        &streamInfo
+    );
+
+    // VIDEO_STREAM_INFORMATION encoding extension.
+    // Compatibility with older MAVLink headers.
+    constexpr int encodingOffset = 213;
+
+    constexpr uint8_t encodingUnknown = 0;
+    constexpr uint8_t encodingH264 = 1;
+    constexpr uint8_t encodingH265 = 2;
+
+    const uint8_t encoding =
+        message.len > encodingOffset
+        ? static_cast<uint8_t>(
+            _MAV_PAYLOAD(&message)[encodingOffset])
+        : encodingUnknown;
+
+    if (streamInfo.type == VIDEO_STREAM_TYPE_RTPUDP) {
+
+        QByteArray rawUri(
+            streamInfo.uri,
+            sizeof(streamInfo.uri)
+        );
+
+        const int nullIndex = rawUri.indexOf('\0');
+
+        if (nullIndex >= 0) {
+            rawUri.truncate(nullIndex);
+        }
+
+        const QString advertisedUri =
+            QString::fromLatin1(rawUri).trimmed();
+
+        const bool explicitH265 = advertisedUri.startsWith(
+            QStringLiteral("udp265://"),
+            Qt::CaseInsensitive
+        );
+
+        const bool explicitH264 = advertisedUri.startsWith(
+            QStringLiteral("udp://"),
+            Qt::CaseInsensitive
+        );
+
+        const bool isH265 =
+            encoding == encodingH265 ||
+            (encoding == encodingUnknown && explicitH265);
+
+        const QString scheme = isH265
+            ? QStringLiteral("udp265")
+            : QStringLiteral("udp");
+
+        QString resolvedUri = advertisedUri;
+
+        bool validPort = false;
+
+        const uint port =
+            advertisedUri.toUInt(&validPort);
+
+        if (validPort && port > 0 && port <= 65535) {
+
+            resolvedUri = QStringLiteral("%1://0.0.0.0:%2")
+                .arg(scheme)
+                .arg(port);
+
+        } else if (explicitH264 || explicitH265) {
+
+            resolvedUri =
+                scheme + advertisedUri.mid(
+                    advertisedUri.indexOf(
+                        QStringLiteral("://")
+                    )
+                );
+        }
+
+        if (encoding != encodingUnknown &&
+            encoding != encodingH264 &&
+            encoding != encodingH265) {
+
+            qWarning() << "[VIDEO] Unknown encoding:"
+                       << encoding;
+
+        } else {
+
+            const QByteArray encodedUri =
+                resolvedUri.toUtf8();
+
+            if (encodedUri.size() <
+                static_cast<int>(sizeof(streamInfo.uri))) {
+
+                qstrncpy(
+                    streamInfo.uri,
+                    encodedUri.constData(),
+                    sizeof(streamInfo.uri)
+                );
+            }
+        }
+
+        qDebug() << "[VIDEO DISCOVERY]"
+                 << "SYSID:" << message.sysid
+                 << "COMPID:" << message.compid
+                 << "STREAM:" << streamInfo.stream_id
+                 << "ENCODING:" << encoding
+                 << "PAYLOAD:" << message.len
+                 << "URI:" << streamInfo.uri;
+    }
+
+    pCamera->handleVideoInfo(&streamInfo);
 }
 
 //-----------------------------------------------------------------------------

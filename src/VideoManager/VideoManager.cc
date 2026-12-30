@@ -702,14 +702,45 @@ VideoManager::_updateSettings(unsigned id)
                         }
                         break;
                     case VIDEO_STREAM_TYPE_RTPUDP:
-                        if ((settingsChanged |= _updateVideoUri(
-                                        id,
-                                        pInfo->uri().contains("udp://")
-                                            ? pInfo->uri() // Specced case
-                                            : QStringLiteral("udp://0.0.0.0:%1").arg(pInfo->uri())))) {
-                            _toolbox->settingsManager()->videoSettings()->videoSource()->setRawValue(VideoSettings::videoSourceUDPH264);
+                        {
+                            const QString advertisedUri = pInfo->uri();
+
+                            const bool isH265 = advertisedUri.startsWith(
+                                QStringLiteral("udp265://"),
+                                Qt::CaseInsensitive
+                            );
+
+                            const bool hasUdpScheme =
+                                isH265 ||
+                                advertisedUri.startsWith(
+                                    QStringLiteral("udp://"),
+                                    Qt::CaseInsensitive
+                                );
+
+                            const QString uri = hasUdpScheme
+                                ? advertisedUri
+                                : QStringLiteral("udp://0.0.0.0:%1")
+                                    .arg(advertisedUri);
+
+                            const QString videoSource = isH265
+                                ? VideoSettings::videoSourceUDPH265
+                                : VideoSettings::videoSourceUDPH264;
+
+                            if ((settingsChanged |= _updateVideoUri(id, uri))) {
+
+                                _toolbox->settingsManager()
+                                    ->videoSettings()
+                                    ->videoSource()
+                                    ->setRawValue(videoSource);
+                            }
+
+                            qCDebug(VideoManagerLog)
+                                << "[AUTO VIDEO] Primary:"
+                                << videoSource
+                                << uri;
+
+                            break;
                         }
-                        break;
                     case VIDEO_STREAM_TYPE_MPEG_TS_H264:
                         if ((settingsChanged |= _updateVideoUri(id, QStringLiteral("mpegts://0.0.0.0:%1").arg(pInfo->uri())))) {
                             _toolbox->settingsManager()->videoSettings()->videoSource()->setRawValue(VideoSettings::videoSourceMPEGTS);
@@ -730,8 +761,32 @@ VideoManager::_updateSettings(unsigned id)
                             settingsChanged |= _updateVideoUri(id, pTinfo->uri());
                             break;
                         case VIDEO_STREAM_TYPE_RTPUDP:
-                            settingsChanged |= _updateVideoUri(id, QStringLiteral("udp://0.0.0.0:%1").arg(pTinfo->uri()));
-                            break;
+                            {
+                                const QString advertisedUri = pTinfo->uri();
+
+                                const bool hasUdpScheme =
+                                    advertisedUri.startsWith(
+                                        QStringLiteral("udp265://"),
+                                        Qt::CaseInsensitive
+                                    ) ||
+                                    advertisedUri.startsWith(
+                                        QStringLiteral("udp://"),
+                                        Qt::CaseInsensitive
+                                    );
+
+                                const QString uri = hasUdpScheme
+                                    ? advertisedUri
+                                    : QStringLiteral("udp://0.0.0.0:%1")
+                                        .arg(advertisedUri);
+
+                                settingsChanged |= _updateVideoUri(id, uri);
+
+                                qCDebug(VideoManagerLog)
+                                    << "[AUTO VIDEO] Thermal:"
+                                    << uri;
+
+                                break;
+                            }
                         case VIDEO_STREAM_TYPE_MPEG_TS_H264:
                             settingsChanged |= _updateVideoUri(id, QStringLiteral("mpegts://0.0.0.0:%1").arg(pTinfo->uri()));
                             break;
